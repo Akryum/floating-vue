@@ -81,6 +81,7 @@ export function usePopper (props: PopperProps, emit: PopperEmit) {
 
   let referenceNode: Element
   let targetNodes: Element[] = []
+  let focusTarget: HTMLElement | SVGElement | null = null
   let popperNode: HTMLElement
   let innerNode: HTMLElement
   let arrowNode: HTMLElement
@@ -152,7 +153,7 @@ export function usePopper (props: PopperProps, emit: PopperEmit) {
 
   // Show / hide
 
-  function show ({ skipDelay = false, force = false }: { event?: Event, skipDelay?: boolean, force?: boolean } = {}) {
+  function show ({ event, skipDelay = false, force = false }: { event?: Event, skipDelay?: boolean, force?: boolean } = {}) {
     if (parentPopper?.lockedChild && parentPopper.lockedChild !== controller) { return }
 
     controller.pendingHide = false
@@ -161,6 +162,20 @@ export function usePopper (props: PopperProps, emit: PopperEmit) {
         parentPopper.lockedChild = null
       }
 
+      if (!isShown.value || hideInProgress) {
+        const trigger = targetNodes.find(node => node === event?.currentTarget)
+          ?? targetNodes.find(node => node.matches(':focus-within'))
+        const view = trigger?.ownerDocument.defaultView
+        const activated = view && event?.target instanceof view.Element && event.currentTarget === trigger
+          ? event.target.closest('button, a[href], area[href], input, select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"])')
+          : null
+        const opener = activated && trigger?.contains(activated) ? activated : trigger?.querySelector(':focus') ?? trigger
+        if (view && (opener instanceof view.HTMLElement || opener instanceof view.SVGElement)) {
+          focusTarget = opener
+        } else if (!isShown.value) {
+          focusTarget = null
+        }
+      }
       scheduleShow(skipDelay)
       emit('show')
 
@@ -173,8 +188,12 @@ export function usePopper (props: PopperProps, emit: PopperEmit) {
     emit('update:shown', true)
   }
 
-  function hide ({ skipDelay = false }: { event?: Event, skipDelay?: boolean } = {}) {
-    if (hideInProgress) { return }
+  function hide ({ event, skipDelay = false }: { event?: Event, skipDelay?: boolean } = {}) {
+    const opener = event?.type === 'keyup' && (event as KeyboardEvent).key === 'Escape' ? focusTarget : null
+    if (hideInProgress) {
+      restoreTriggerFocus(opener)
+      return
+    }
 
     // Abort if child is shown
     if (shownChildren.size > 0) {
@@ -204,9 +223,20 @@ export function usePopper (props: PopperProps, emit: PopperEmit) {
 
     controller.pendingHide = false
     scheduleHide(skipDelay)
+    restoreTriggerFocus(opener)
 
     emit('hide')
     emit('update:shown', false)
+  }
+
+  function restoreTriggerFocus (opener: HTMLElement | SVGElement | null) {
+    if (!opener) { return }
+
+    // Returning focus can synchronously fire blur on the popper and focus on its trigger.
+    const wasPreventingShow = preventShow
+    preventShow = true
+    opener.focus({ preventScroll: true })
+    preventShow = wasPreventingShow
   }
 
   // Lifecycle
@@ -408,9 +438,10 @@ export function usePopper (props: PopperProps, emit: PopperEmit) {
     classes.hideFrom = false
     classes.hideTo = false
     await nextFrame()
+    if (!isShown.value) { return }
     classes.showFrom = false
     classes.showTo = true
-    if (!props.noAutoFocus) { popperNode.focus() }
+    if (!hideInProgress && !props.noAutoFocus) { popperNode.focus() }
   }
 
   async function applyHide (skipTransitionValue = false) {
@@ -421,6 +452,7 @@ export function usePopper (props: PopperProps, emit: PopperEmit) {
     }
     clearTimeout(scheduleTimer)
 
+    focusTarget = null
     // Already hidden
     if (!isShown.value) {
       return

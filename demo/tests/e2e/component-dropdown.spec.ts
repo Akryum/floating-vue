@@ -14,6 +14,23 @@ test('opens a dropdown on click and closes it with v-close-popper', async ({ pag
   await expect(page.locator('.v-popper__popper--shown')).toHaveCount(0)
 })
 
+test('returns keyboard focus to the trigger when Escape closes the dropdown', async ({ page }) => {
+  await page.goto('/component/demo1')
+
+  const trigger = page.locator('#dropdown-btn')
+  const popper = page.locator('.v-popper__popper--shown')
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await expect(popper).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(popper.getByRole('button', { name: 'Close', exact: true }).first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(popper).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('#noop-btn')).toBeFocused()
+})
+
 test('auto-hides the dropdown when clicking outside', async ({ page }) => {
   await page.goto('/component/demo1')
 
@@ -22,6 +39,7 @@ test('auto-hides the dropdown when clicking outside', async ({ page }) => {
 
   await page.locator('#noop-btn').click()
   await expect(page.locator('.v-popper__popper--shown')).toHaveCount(0)
+  await expect(page.locator('#noop-btn')).toBeFocused()
 })
 
 test('manual dropdown is controlled by the checkbox and honours placement', async ({ page }) => {

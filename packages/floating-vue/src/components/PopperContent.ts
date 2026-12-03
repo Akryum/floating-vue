@@ -75,7 +75,7 @@ export const PopperContent = /** @__PURE__ */ defineComponent({
         'data-popper-placement': result ? result.placement : undefined,
         onKeyup: (event: KeyboardEvent) => {
           if (event.key === 'Escape' && autoHide) {
-            emit('hide')
+            emit('hide', { event })
           }
         },
       }, [
